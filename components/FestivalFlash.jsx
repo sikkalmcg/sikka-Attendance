@@ -69,20 +69,20 @@ export default function FestivalFlash() {
     // Transitions:
     // 0ms -> start entering
     // 250ms -> fully active
-    // 1200ms -> start leaving (fade out)
-    // 1500ms -> hidden (removed from DOM)
+    // 10000ms -> start leaving (fade out)
+    // 10300ms -> hidden (removed from DOM)
     const activeTimer = setTimeout(() => {
       setStage('active');
     }, 250);
 
     const leaveTimer = setTimeout(() => {
       setStage('leaving');
-    }, 1200);
+    }, 10000);
 
     const hideTimer = setTimeout(() => {
       setStage('hidden');
       setFestival(null);
-    }, 1500);
+    }, 10300);
 
     return () => {
       clearTimeout(activeTimer);
