@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import AppLayout from '@/components/layout/AppLayout';
 import {
   Users,
@@ -265,6 +265,8 @@ export default function DashboardPage() {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [statsError, setStatsError] = useState('');
+  const statsRequestInFlight = useRef(false);
 
   // Sorting state for Today's Attendance Stream
   const [sortField, setSortField] = useState(null);
@@ -334,16 +336,37 @@ export default function DashboardPage() {
   };
 
   const fetchStats = async () => {
+    if (statsRequestInFlight.current) return;
+
+    statsRequestInFlight.current = true;
+    setStatsError('');
+    setRefreshing(true);
     try {
-      setRefreshing(true);
-      const res = await fetch('/api/dashboard');
-      if (res.ok) {
-        const data = await safeParseJson(res);
-        if (data && data.data) setStats(data.data);
+      const res = await fetch('/api/dashboard', { cache: 'no-store' });
+      if (!res.ok) {
+        if (res.status === 401) {
+          setStatsError('Your session has expired. Please sign in again.');
+        } else if (res.status === 403) {
+          setStatsError('You do not have permission to view dashboard statistics.');
+        } else {
+          console.warn(`Dashboard statistics request failed with HTTP ${res.status}.`);
+          setStatsError('Dashboard statistics are temporarily unavailable. Please try again.');
+        }
+        return;
       }
-    } catch (err) {
-      console.error('Failed to load dashboard data:', err);
+
+      const data = await safeParseJson(res);
+      if (!data?.success || !data.data || typeof data.data !== 'object' || Array.isArray(data.data)) {
+        setStatsError('The server returned invalid dashboard statistics. Please try again.');
+        return;
+      }
+
+      setStats(data.data);
+    } catch (error) {
+      console.warn('Dashboard statistics request could not reach the server.', error);
+      setStatsError('Unable to load dashboard statistics. Check your connection and try again.');
     } finally {
+      statsRequestInFlight.current = false;
       setLoading(false);
       setRefreshing(false);
     }
@@ -403,6 +426,12 @@ export default function DashboardPage() {
           </button>
         </div>
 
+        {statsError && (
+          <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+            {statsError}
+          </p>
+        )}
+
         {/* Primary 3 KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
           {/* Card 1: Total Employees */}
@@ -414,7 +443,7 @@ export default function DashboardPage() {
               <div>
                 <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Active Employees</p>
                 <p className="text-3xl font-extrabold text-slate-900 mt-2">
-                  {loading ? '...' : stats?.totalActiveEmployees ?? 0}
+                  {loading ? '...' : stats?.totalActiveEmployees ?? (statsError ? '—' : 0)}
                 </p>
               </div>
               <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 group-hover:bg-blue-100 transition-colors">
@@ -436,7 +465,7 @@ export default function DashboardPage() {
               <div>
                 <p className="text-xs font-bold text-emerald-600 uppercase tracking-wider">Present Today</p>
                 <p className="text-3xl font-extrabold text-slate-900 mt-2">
-                  {loading ? '...' : stats?.presentEmployees ?? 0}
+                  {loading ? '...' : stats?.presentEmployees ?? (statsError ? '—' : 0)}
                 </p>
               </div>
               <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100 group-hover:bg-emerald-100 transition-colors">
@@ -459,7 +488,7 @@ export default function DashboardPage() {
               <div>
                 <p className="text-xs font-bold text-rose-600 uppercase tracking-wider">Absent Today</p>
                 <p className="text-3xl font-extrabold text-slate-900 mt-2">
-                  {loading ? '...' : stats?.absentEmployees ?? 0}
+                  {loading ? '...' : stats?.absentEmployees ?? (statsError ? '—' : 0)}
                 </p>
               </div>
               <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-100 group-hover:bg-rose-100 transition-colors">
@@ -479,7 +508,7 @@ export default function DashboardPage() {
           <div className="bg-slate-900 text-white rounded-2xl p-5 shadow-md flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-slate-400">Currently on Active Shift</p>
-              <p className="text-2xl font-bold mt-1 text-blue-400">{stats?.currentlyOnShift ?? 0}</p>
+              <p className="text-2xl font-bold mt-1 text-blue-400">{stats?.currentlyOnShift ?? (statsError ? '—' : 0)}</p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center border border-blue-500/30">
               <Clock className="w-5 h-5 animate-spin-slow" />
@@ -493,7 +522,7 @@ export default function DashboardPage() {
           >
             <div className="text-left">
               <p className="text-xs font-medium text-slate-500">Active Geofenced Plants</p>
-              <p className="text-2xl font-bold mt-1 text-slate-800">{stats?.totalActivePlants ?? 0}</p>
+              <p className="text-2xl font-bold mt-1 text-slate-800">{stats?.totalActivePlants ?? (statsError ? '—' : 0)}</p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100 group-hover:bg-indigo-100 transition-colors">
               <Factory className="w-5 h-5" />
@@ -508,7 +537,7 @@ export default function DashboardPage() {
           >
             <div className="text-left">
               <p className="text-xs font-medium text-slate-500">Pending Approvals</p>
-              <p className="text-2xl font-bold mt-1 text-amber-600">{stats?.pendingApprovals ?? 0}</p>
+              <p className="text-2xl font-bold mt-1 text-amber-600">{stats?.pendingApprovals ?? (statsError ? '—' : 0)}</p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100 group-hover:bg-amber-100 transition-colors">
               <AlertCircle className="w-5 h-5" />
@@ -580,6 +609,12 @@ export default function DashboardPage() {
                   <tr>
                     <td colSpan={6} className="px-6 py-8 text-center text-slate-400">
                       Loading attendance data...
+                    </td>
+                  </tr>
+                ) : statsError && !stats ? (
+                  <tr>
+                    <td colSpan={6} className="px-6 py-8 text-center text-slate-400">
+                      Attendance data is currently unavailable.
                     </td>
                   </tr>
                 ) : !sortedRecentActivity || sortedRecentActivity.length === 0 ? (
