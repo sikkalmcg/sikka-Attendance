@@ -60,6 +60,13 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Attendance record not found.' }, { status: 404 });
     }
 
+    if (
+      String(record.markOutType || '').toUpperCase() === 'AUTO-APPROVED' ||
+      (Array.isArray(record.autoOutApprovalHistory) && record.autoOutApprovalHistory.length > 0)
+    ) {
+      return NextResponse.json({ error: 'Auto-Out approvals cannot be restored or approved more than once.' }, { status: 409 });
+    }
+
     // Plant-Level Data Security: verify logged in user has access to this plant and employee
     const plantScope = await getScopedPlantContext(session);
     if (!plantScope.isAllPlants) {

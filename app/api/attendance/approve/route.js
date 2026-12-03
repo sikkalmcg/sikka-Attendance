@@ -87,6 +87,18 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Selected attendance record(s) not found.' }, { status: 404 });
     }
 
+    const autoOutRecord = records.find((record) =>
+      Boolean(record.autoMarkOut || record.autoCheckout) ||
+      String(record.markOutType || record.outType || '').toLowerCase().includes('auto') ||
+      String(record.status || '').toUpperCase() === 'AUTO_COMPLETED'
+    );
+    if (autoOutRecord) {
+      return NextResponse.json(
+        { error: 'Auto-Out records must be approved from the Auto Out Approval tab.' },
+        { status: 400 }
+      );
+    }
+
     // Plant-Level Data Security: Verify caller has plant permissions for all target records and synthetic absent items
     const plantScope = await getScopedPlantContext(session);
     if (!plantScope.isAllPlants) {

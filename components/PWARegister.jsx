@@ -26,7 +26,7 @@ export default function PWARegister() {
                   navigator.serviceWorker.controller
                 ) {
                   // A new service worker update is ready
-                  console.info('A new version of Attendance System is available.');
+                  console.info('A new version of SIKKA HRMS is available.');
                 }
               });
             }

@@ -1,8 +1,8 @@
 export default function manifest() {
   return {
-    name: 'Sikka Attendance Portal',
-    short_name: 'Attendance',
-    description: 'Enterprise Geofenced Employee Attendance & Shift Tracking System',
+    name: 'SIKKA HRMS',
+    short_name: 'SIKKA HRMS',
+    description: 'SIKKA HRMS employee attendance and shift management portal.',
     start_url: '/',
     scope: '/',
     display: 'standalone',

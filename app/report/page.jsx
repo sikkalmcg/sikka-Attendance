@@ -49,7 +49,7 @@ export default function ReportPage() {
   const { fromStr: defaultFrom, toStr: defaultTo } = getDefaultDates();
   const [dateFrom, setDateFrom] = useState(defaultFrom);
   const [dateTo, setDateTo] = useState(defaultTo);
-  const [selectedStatus, setSelectedStatus] = useState('ALL'); // 'ALL' | 'Present' | 'Absent'
+  const [selectedStatus, setSelectedStatus] = useState('ALL'); // 'ALL' | 'Present' | 'Absent' | 'Unapproved'
   const [exporting, setExporting] = useState(false);
 
   // Search filter
@@ -93,8 +93,12 @@ export default function ReportPage() {
         const outLoc = String(r.markOutLocation || '').toLowerCase();
         const inTime = r.markInAt ? formatKolkataDateTime(r.markInAt).toLowerCase() : '';
         const outTime = r.markOutAt ? formatKolkataDateTime(r.markOutAt).toLowerCase() : '';
-        const status = (r.status === 'ABSENT' || String(r.status).toLowerCase() === 'absent') ? 'absent' : 'present';
-        const outType = String(r.markOutType || '').toLowerCase();
+        const status = (r.status === 'ABSENT' || String(r.status).toLowerCase() === 'absent')
+          ? 'absent'
+          : r.status === 'UNAPPROVED'
+          ? 'unapproved'
+          : 'present';
+        const outType = String(r.markOutType || '').replaceAll('_', '-').toLowerCase();
         const manualBy = String(r.markInManualBy || r.markOutManualBy || r.manualAttendanceBy || '').toLowerCase();
         const approvedBy = String(r.approvedBy || '').toLowerCase();
         const remarks = String(r.remarks || r.remark || '').toLowerCase();
@@ -506,7 +510,7 @@ export default function ReportPage() {
               )}
             </div>
 
-            {/* Requirement 1: Status Filter Dropdown (Present / Absent only) */}
+            {/* Attendance status filter */}
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
                 Attendance Status
@@ -519,6 +523,7 @@ export default function ReportPage() {
                 <option value="ALL">All Statuses</option>
                 <option value="Present">Present</option>
                 <option value="Absent">Absent</option>
+                <option value="Unapproved">Unapproved</option>
               </select>
             </div>
 
@@ -611,6 +616,7 @@ export default function ReportPage() {
                   paginatedRecords.map((r) => {
                     const isAbsent = r.status === 'ABSENT' || String(r.status).toLowerCase() === 'absent';
                     const isActive = !isAbsent && r.status === 'ACTIVE' && !r.markOutAt;
+                    const isUnapproved = r.status === 'UNAPPROVED';
 
                     // Manual Attendance By formatting (Requirements 4, 5, 6, 7, 8)
                     const inBy = r.markInManualBy;
@@ -714,14 +720,20 @@ export default function ReportPage() {
                             className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                               isAbsent
                                 ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                : isUnapproved
+                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
                                 : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                             }`}
                           >
-                            {isAbsent ? 'Absent' : 'Present'}
+                            {isAbsent ? 'Absent' : isUnapproved ? 'Unapproved' : 'Present'}
                           </span>
                         </td>
                         <td className="py-3.5 px-4 font-medium text-slate-700 whitespace-nowrap">
-                          {isAbsent ? '-' : (r.markOutType || 'Self')}
+                          {isAbsent
+                            ? '-'
+                            : r.markOutType === 'AUTO_OUT'
+                            ? 'Auto-Out'
+                            : (r.markOutType || 'Self')}
                         </td>
                         <td className="py-3.5 px-4 text-slate-700 whitespace-nowrap">
                           {isAbsent ? '-' : formatPlantName(r.markOutPlantName || r.plantName)}

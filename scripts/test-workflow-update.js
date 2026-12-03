@@ -179,7 +179,7 @@ async function runTests() {
     markOutType: 'Auto',
     autoMarkOut: true,
     status: 'AUTO_COMPLETED',
-    workingMinutes: 480,
+    workingMinutes: 0,
     approved: false,
     approvalStatus: 'PENDING',
     createdAt: new Date(`${pastCompleteDate}T10:00:00+05:30`)
@@ -200,10 +200,10 @@ async function runTests() {
   const updatedCompleteDoc = await db.collection('attendance').findOne({ _id: tempCompleteId });
   await db.collection('attendance').deleteOne({ _id: tempCompleteId });
 
-  if (resRule4.status === 200 && updatedCompleteDoc.approvalStatus === 'APPROVED' && updatedCompleteDoc.approved === true) {
-    console.log('✅ Rule 4 & 5 PASS: Past completed record successfully approved!\n');
+  if (resRule4.status === 400 && updatedCompleteDoc.approvalStatus === 'PENDING' && updatedCompleteDoc.approved === false) {
+    console.log('✅ Auto-Out cannot be approved outside the Auto Out Approval workflow!\n');
   } else {
-    console.error('❌ Rule 4 & 5 FAIL: Expected 200 and approved, got:', resRule4.status, updatedCompleteDoc);
+    console.error('❌ Auto-Out bypass prevention failed:', resRule4.status, updatedCompleteDoc);
   }
 
   // ----------------------------------------------------

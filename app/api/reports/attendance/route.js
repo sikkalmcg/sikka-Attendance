@@ -25,7 +25,7 @@ export async function GET(request) {
     const dateTo = searchParams.get('dateTo');
     const employeeId = searchParams.get('employeeId');
     const plantId = searchParams.get('plantId');
-    const statusParam = searchParams.get('status'); // 'Present' | 'Absent' | 'ALL'
+    const statusParam = searchParams.get('status'); // 'Present' | 'Absent' | 'Unapproved' | 'ALL'
     const attendanceType = searchParams.get('attendanceType'); // 'all', 'regular', 'auto'
     const exportFormat = searchParams.get('export'); // 'csv' | 'xlsx'
     const allData = searchParams.get('all') === 'true' || searchParams.get('allData') === 'true';
@@ -37,7 +37,7 @@ export async function GET(request) {
     // Direct Attendance logs table query: fetch all attendance records across the requested date range
     // Historical IN/OUT records are preserved regardless of prior approval flag
 
-    // Status filter: Present or Absent only
+    // Status filter
     if (statusParam === 'Present') {
       query.$and.push({
         status: { $nin: ['ABSENT', 'Absent'] },
@@ -50,6 +50,22 @@ export async function GET(request) {
           { attendanceType: 'Absent' },
         ],
       });
+    } else if (statusParam === 'Unapproved') {
+      query.$and.push({
+        $or: [
+          { autoMarkOut: true },
+          { autoCheckout: true },
+          { markOutType: { $in: ['Auto-Out', 'Auto Mark-Out', 'AUTO_OUT', 'AUTO'] } },
+          { status: { $in: ['AUTO_COMPLETED', 'AUTO OUT'] } },
+        ],
+      });
+      query.$and.push({
+        $or: [
+          { approvalStatus: { $in: ['PENDING', 'pending', 'Pending'] } },
+          { approvalStatus: { $exists: false } },
+        ],
+      });
+      query.$and.push({ approved: { $nin: [true, 'true'] } });
     }
 
     // Date range filter
@@ -437,9 +453,11 @@ export async function GET(request) {
 
     // Apply status filter if present
     if (statusParam === 'Present') {
-      records = records.filter((r) => r.status !== 'Absent' && r.status !== 'ABSENT');
+      records = records.filter((r) => r.status !== 'Absent' && r.status !== 'ABSENT' && r.status !== 'UNAPPROVED');
     } else if (statusParam === 'Absent') {
       records = records.filter((r) => r.status === 'Absent' || r.status === 'ABSENT');
+    } else if (statusParam === 'Unapproved') {
+      records = records.filter((r) => r.status === 'UNAPPROVED');
     }
 
     // Sort newest attendance date first
@@ -526,10 +544,10 @@ export async function GET(request) {
           'Mark IN Date Time': !isAbsent && r.markInAt ? formatKolkataDateTime(r.markInAt) : '-',
           'Mark Out Date Time': !isAbsent && r.markOutAt ? formatKolkataDateTime(r.markOutAt) : '-',
           'Working Hour': !isAbsent && r.workingMinutes > 0 ? formatWorkingHours(r.workingMinutes) : '00:00 Hours',
-          'Mark Out Type': isAbsent ? '-' : (r.markOutType || 'Manual Mark-Out'),
+          'Mark Out Type': isAbsent ? '-' : r.markOutType === 'AUTO_OUT' ? 'Auto-Out' : (r.markOutType || 'Manual Mark-Out'),
           'Mark Out Plant': isAbsent ? '-' : (r.markOutPlantName || r.plantName || '-'),
           'Mark OUT Location': markOutLoc,
-          'Status': isAbsent ? 'Absent' : 'Present',
+          'Status': isAbsent ? 'Absent' : r.status === 'UNAPPROVED' ? 'Unapproved' : 'Present',
           'Manual Attendance By': getManualAttendanceDisplay(r),
           'Approved By': r.approvedBy || '-',
           'Remark': getRemarkDisplay(r),

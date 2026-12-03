@@ -13,7 +13,6 @@ import {
   Fingerprint,
   History,
   LogOut,
-  Building2,
 } from 'lucide-react';
 import { hasPermission } from '@/lib/permissions';
 
@@ -91,12 +90,12 @@ export default function AppSidebar({ user, onLogout, mobileOpen, setMobileOpen }
     <div className="flex flex-col h-full bg-slate-900 text-white select-none">
       {/* Brand Header */}
       <div className="px-6 py-5 border-b border-slate-800 flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/20">
-          <Building2 className="w-5 h-5 text-white" />
+        <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center shadow-lg shadow-blue-500/20 overflow-hidden">
+          <img src="/images/sikka-logo.jpg" alt="Sikka Industries" className="w-full h-full object-contain" />
         </div>
         <div>
-          <h1 className="text-base font-bold tracking-tight text-white">Attendance Portal</h1>
-          <span className="text-xs font-medium text-slate-400">Enterprise Geofence</span>
+          <h1 className="text-base font-bold tracking-tight text-white">SIKKA HRMS</h1>
+          <span className="text-xs font-medium text-slate-400">Sikka Industries</span>
         </div>
       </div>
 

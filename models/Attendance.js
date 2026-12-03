@@ -115,7 +115,7 @@ const AttendanceSchema = new mongoose.Schema(
     },
     markOutType: {
       type: String,
-      enum: ['Self', 'Auto', 'Manual', 'SELF', 'AUTO', 'AUTO_OUT', 'MANUAL', 'Manual Mark-Out', 'Auto-Out', 'Auto Mark-Out'],
+      enum: ['Self', 'Auto', 'Manual', 'SELF', 'AUTO', 'AUTO_OUT', 'MANUAL', 'Manual Mark-Out', 'Auto-Out', 'Auto Mark-Out', 'Auto-Approved'],
       default: 'Manual Mark-Out',
     },
     markOutByUserId: {
@@ -159,6 +159,24 @@ const AttendanceSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    approvedByUserId: {
+      type: String,
+      default: null,
+    },
+    autoOutApprovalHistory: [
+      {
+        approvedByUserId: String,
+        approvedBy: String,
+        approvedAt: Date,
+        previousMarkOutAt: Date,
+        approvedMarkOutAt: Date,
+        previousMarkOutPlantId: String,
+        previousMarkOutPlantName: String,
+        markOutPlantId: String,
+        markOutPlantName: String,
+        workingMinutes: Number,
+      },
+    ],
     remarks: {
       type: String,
       default: '',

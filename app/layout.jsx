@@ -4,13 +4,13 @@ import PWARegister from '@/components/PWARegister';
 import InstallPrompt from '@/components/InstallPrompt';
 
 export const metadata = {
-  title: 'Attendance Management Portal',
-  description: 'Enterprise Geofenced Employee Attendance & Shift Tracking System',
+  title: 'SIKKA HRMS',
+  description: 'SIKKA HRMS employee attendance and shift management portal.',
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'Attendance',
+    title: 'SIKKA HRMS',
   },
 };
 
@@ -31,7 +31,7 @@ export default function RootLayout({ children }) {
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="apple-mobile-web-app-title" content="Attendance" />
+        <meta name="apple-mobile-web-app-title" content="SIKKA HRMS" />
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
         <link rel="apple-touch-icon" href="/icon-192.png" />
       </head>

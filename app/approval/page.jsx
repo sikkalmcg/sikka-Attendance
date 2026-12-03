@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import AppLayout from '@/components/layout/AppLayout';
+import AutoOutApproval from '@/components/approval/AutoOutApproval';
 import Modal from '@/components/common/Modal';
 import Toast from '@/components/common/Toast';
 import SortHeader from '@/components/common/SortHeader';
@@ -105,6 +106,7 @@ export default function ApprovalPage() {
   };
 
   const [processing, setProcessing] = useState(false);
+  const notifyAutoOut = useCallback((notification) => setToast(notification), []);
 
   const safeParseJson = async (res) => {
     try {
@@ -253,6 +255,9 @@ export default function ApprovalPage() {
     }
 
     const rawType = String(record.markOutType || '').toUpperCase().trim();
+    if (rawType === 'AUTO-APPROVED' || rawType === 'AUTO_APPROVED') {
+      return 'Auto-Approved';
+    }
     const isAuto =
       rawType === 'AUTO_OUT' ||
       rawType === 'AUTO' ||
@@ -382,9 +387,11 @@ export default function ApprovalPage() {
   const filteredAttendances = attendances.filter((record) => {
     // Strict separation: Pending Approvals shows only unapproved; Approved History shows only approved
     if (activeTab === 'PENDING') {
-      if (record.approvalStatus === 'APPROVED' || record.approved === true) return false;
+      if (record.approvalStatus === 'APPROVED' || record.approved === true || record.autoMarkOut) return false;
     } else if (activeTab === 'APPROVED') {
       if (record.approvalStatus !== 'APPROVED' && record.approved !== true) return false;
+    } else if (activeTab === 'AUTO_OUT') {
+      if (!record.autoMarkOut || record.approvalStatus === 'APPROVED' || record.approved === true) return false;
     }
 
     if (selectedDate) {
@@ -921,6 +928,16 @@ export default function ApprovalPage() {
             >
               Approved History
             </button>
+            <button
+              onClick={() => setActiveTab('AUTO_OUT')}
+              className={`flex-1 sm:flex-initial px-4 sm:px-5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer text-center ${
+                activeTab === 'AUTO_OUT'
+                  ? 'bg-white text-amber-700 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Auto Out Approval
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
@@ -983,6 +1000,19 @@ export default function ApprovalPage() {
           </div>
         </div>
 
+        {activeTab === 'AUTO_OUT' && (
+          <AutoOutApproval
+            attendances={attendances}
+            loading={loading}
+            onRefresh={fetchAttendances}
+            searchTerm={searchTerm}
+            selectedDate={selectedDate}
+            onNotify={notifyAutoOut}
+          />
+        )}
+
+        {activeTab !== 'AUTO_OUT' && (
+          <>
         {/* Multi-Selection Action Bar */}
         {activeTab === 'PENDING' && selectedIds.length > 0 && (
           <div className="p-3 sm:p-4 rounded-2xl bg-blue-50 border border-blue-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 animate-in fade-in duration-150">
@@ -1075,6 +1105,9 @@ export default function ApprovalPage() {
                   <SortHeader label="Mark Out Plant Name" field="markOutPlantName" currentField={sortField} currentDirection={sortDirection} onSort={handleSort} />
                   {activeTab === 'APPROVED' && (
                     <SortHeader label="Approved By" field="approvedBy" currentField={sortField} currentDirection={sortDirection} onSort={handleSort} />
+                  )}
+                  {activeTab === 'APPROVED' && (
+                    <th className="py-3 px-4">Approved At</th>
                   )}
                   <th className="py-3 px-4 text-right">Action</th>
                 </tr>
@@ -1285,6 +1318,11 @@ export default function ApprovalPage() {
                             {record.approvedBy || 'Admin'}
                           </td>
                         )}
+                        {activeTab === 'APPROVED' && (
+                          <td className="py-3 px-4 font-mono text-slate-600 whitespace-nowrap">
+                            {record.approvedAt ? formatKolkataDateTime(record.approvedAt) : '-'}
+                          </td>
+                        )}
                         <td className="py-3 px-4 text-right whitespace-nowrap">
                           {activeTab === 'PENDING' ? (
                             <div className="flex items-center justify-end gap-1.5">
@@ -1335,8 +1373,12 @@ export default function ApprovalPage() {
                                 </button>
                               )}
                             </div>
+                          ) : record.markOutType === 'Auto-Approved' ? (
+                            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-semibold text-xs border border-emerald-200">
+                              <CheckCircle className="w-3.5 h-3.5" />
+                              Approved
+                            </span>
                           ) : (
-                            // Restore action on Approved Attendance
                             <button
                               onClick={() => openRestoreModal(record)}
                               className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 font-semibold text-xs transition-colors cursor-pointer"
@@ -1441,6 +1483,8 @@ export default function ApprovalPage() {
             </div>
           )}
         </div>
+          </>
+        )}
       </div>
 
       {/* Modal 1: Approve Multiple Confirmation */}

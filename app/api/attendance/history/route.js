@@ -79,7 +79,7 @@ export async function GET(request) {
           ],
         },
       ],
-    }).select('employeeId employeeName designation plantId plantName markInPlantId markInPlantName markInLocationType inPlant outPlant street markInPlant markOutPlant markInAt inDate inTime inDateTime markOutAt outDate outTime outDateTime markOutType markOutByUserId markOutByUserName markOutPlantName status attendanceType workingMinutes hours approvalStatus approved approvedBy approvedAt attendanceDate date remarks remark manualAttendanceBy markInManualBy markOutManualBy mark_in_datetime mark_out_datetime mark_in_time mark_out_time loginTime logoutTime autoMarkOut autoOutTriggerTime createdAt updatedAt')
+    }).select('employeeId employeeName designation plantId plantName markInPlantId markInPlantName markInLocationType inPlant outPlant street markInPlant markOutPlant markInAt inDate inTime inDateTime markOutAt outDate outTime outDateTime markOutType markOutByUserId markOutByUserName markOutPlantName status attendanceType workingMinutes hours approvalStatus approved approvedBy approvedByUserId approvedAt autoOutApprovalHistory attendanceDate date remarks remark manualAttendanceBy markInManualBy markOutManualBy mark_in_datetime mark_out_datetime mark_in_time mark_out_time loginTime logoutTime autoMarkOut autoOutTriggerTime createdAt updatedAt')
       .lean()
       .sort({ markInAt: -1, inDate: -1, inTime: -1, inDateTime: -1, createdAt: -1 });
 
@@ -119,6 +119,14 @@ export async function GET(request) {
         const isAbsent = existing.status === 'ABSENT';
         const raw = existing._raw || {};
         const isHistoricalRange = isoDate >= '2026-06-01' && isoDate <= '2026-09-17';
+        const isApproved = existing.approvalStatus === 'APPROVED' || existing.approved === true;
+        const isAutoApproved = String(raw.markOutType || '').toUpperCase() === 'AUTO-APPROVED';
+        const isAutoOut = !isApproved && !isAutoApproved && (
+          Boolean(raw.autoMarkOut || raw.autoCheckout) ||
+          String(raw.markOutType || raw.outType || '').toLowerCase().includes('auto') ||
+          raw.markOutPlantName === 'Auto-Out' ||
+          String(raw.status || '').toUpperCase() === 'AUTO_COMPLETED'
+        );
 
         const empId = session.employeeId || existing.employeeId || raw.employeeId || raw.empId || 'EMP';
         const empName = session.fullName || existing.employeeName || raw.employeeName || raw.name || employeeName;
@@ -138,14 +146,6 @@ export async function GET(request) {
             const rawInDate = raw.inDate || raw.date || existing.attendanceDate || isoDate;
             markInDateTime = `${formatKolkataDate(rawInDate)}, ${raw.inTime || existing.inTime}`;
           }
-
-          const isAutoOut =
-            Boolean(existing.autoMarkOut) ||
-            existing.markOutType === 'Auto-Out' ||
-            existing.markOutPlantName === 'Auto-Out' ||
-            existing.status === 'AUTO_COMPLETED' ||
-            String(raw.outType || '').toLowerCase().includes('auto') ||
-            String(existing.markOutType || '').toLowerCase().includes('auto');
 
           if (isHistoricalRange && (raw.outTime || existing.outTime)) {
             const rawOutDate = raw.outDate || raw.inDate || raw.date || existing.attendanceDate || isoDate;
@@ -169,19 +169,11 @@ export async function GET(request) {
 
         // Working hours calculation: (Mark Out Date & Time - Mark In Date & Time)
         let workingHour = '-';
-        const isAutoOut =
-          Boolean(existing.autoMarkOut) ||
-          existing.markOutType === 'Auto-Out' ||
-          existing.markOutPlantName === 'Auto-Out' ||
-          existing.status === 'AUTO_COMPLETED' ||
-          String(raw.outType || '').toLowerCase().includes('auto') ||
-          String(existing.markOutType || '').toLowerCase().includes('auto');
-
         if (!isAbsent) {
           if (existing.status === 'ACTIVE' || !existing.markOutAt) {
             workingHour = '-';
           } else if (isAutoOut) {
-            workingHour = '08:00 Hours';
+            workingHour = '00:00 Hours';
           } else if (existing.markInAt && existing.markOutAt) {
             const inMs = new Date(existing.markInAt).getTime();
             const outMs = new Date(existing.markOutAt).getTime();
@@ -200,7 +192,11 @@ export async function GET(request) {
           }
         }
 
-        const status = isAbsent ? 'Absent' : (existing.status === 'ACTIVE' && !existing.markOutAt ? 'Active' : 'Present');
+        const status = isAbsent
+          ? 'Absent'
+          : isAutoOut
+          ? 'Unapproved'
+          : (existing.status === 'ACTIVE' && !existing.markOutAt ? 'Active' : 'Present');
 
         const cleanPlant = (val) => {
           if (!val || typeof val !== 'string') return '';
@@ -234,14 +230,12 @@ export async function GET(request) {
             markOutPlant = 'Under Process';
             markOutType = '-';
           } else if (existing.markOutAt) {
-            if (
-              existing.autoMarkOut ||
-              existing.markOutType === 'Auto-Out' ||
-              existing.markOutPlantName === 'Auto-Out' ||
-              String(raw.outType || '').toLowerCase().includes('auto')
-            ) {
+            if (isAutoOut) {
               markOutPlant = 'Auto-Out';
               markOutType = 'Auto-Out';
+            } else if (isAutoApproved) {
+              markOutPlant = cleanPlant(raw.outPlant) || cleanPlant(existing.markOutPlantName) || markInPlant;
+              markOutType = 'Auto-Approved';
             } else if (
               existing.markOutType === 'Manual' ||
               existing.markOutType === 'MANUAL' ||

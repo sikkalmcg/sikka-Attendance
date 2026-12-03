@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Building2,
+
   Lock,
   User,
   Eye,
@@ -157,10 +157,10 @@ export default function LoginPage() {
       <div className="sm:mx-auto sm:w-full sm:max-w-md relative z-10">
         {/* Brand Header */}
         <div className="flex flex-col items-center text-center">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center shadow-xl shadow-blue-500/25 mb-4 border border-blue-400/30">
-            <Building2 className="w-7 h-7 text-white" />
+          <div className="w-16 h-16 rounded-2xl bg-white flex items-center justify-center shadow-xl shadow-blue-500/25 mb-4 border border-blue-400/30 overflow-hidden">
+            <img src="/images/sikka-logo.jpg" alt="Sikka Industries" className="w-full h-full object-contain" />
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">Attendance Portal</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">SIKKA HRMS</h1>
           <p className="mt-1.5 text-sm text-slate-400">
             Enterprise Geofenced Attendance & Shift Management
           </p>

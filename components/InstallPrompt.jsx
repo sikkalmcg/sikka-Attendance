@@ -122,7 +122,7 @@ export default function InstallPrompt() {
           </p>
           <p className="text-xs sm:text-sm font-medium text-slate-200 mt-0.5 leading-snug">
             {platform === 'native' ? (
-              'Install Sikka Attendance for instant access and a full-screen experience.'
+              'Install SIKKA HRMS for instant access and a full-screen experience.'
             ) : (
               <span>
                 To install on iPhone/iPad: tap{' '}

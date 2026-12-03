@@ -201,7 +201,7 @@ function DetailModal({ open, onClose, title, color, loading, data }) {
                           r.status === 'ACTIVE' ? 'bg-blue-50 text-blue-700' :
                           'bg-slate-100 text-slate-600'
                         }`}>
-                          {r.status}
+                          {r.status === 'UNAPPROVED' ? 'Unapproved' : r.status}
                         </span>
                       </td>
                     </tr>
@@ -649,7 +649,7 @@ export default function DashboardPage() {
                               : 'bg-amber-50 text-amber-700 border border-amber-200/60'
                           }`}
                         >
-                          {record.status}
+                          {record.status === 'UNAPPROVED' ? 'Unapproved' : record.status}
                         </span>
                       </td>
                       <td className="px-6 py-4">

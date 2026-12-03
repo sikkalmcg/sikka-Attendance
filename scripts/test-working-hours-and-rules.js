@@ -103,8 +103,8 @@ async function runTests() {
   assert.strictEqual(new Date(normAuto.markOutAt).getTime(), expectedMarkOutTime.getTime(), 'Saved Mark Out Date Time must be Mark In + 8 hours (15:00)');
   assert.strictEqual(normAuto.markOutPlantName, 'Auto-Out', 'Mark OUT Plant must be Auto-Out');
   assert.strictEqual(refreshed.markOutType, 'Auto-Out', 'Stored Mark OUT Type in DB must be Auto-Out');
-  assert.strictEqual(normAuto.workingMinutes, 8 * 60, 'Working minutes must be 480 (8 hours)');
-  assert.strictEqual(formatWorkingHours(normAuto.workingMinutes), '08:00 Hours', 'Working Hours must be 08:00 Hours (8:00)');
+  assert.strictEqual(normAuto.workingMinutes, 0, 'Unapproved auto-out working minutes must be zero');
+  assert.strictEqual(formatWorkingHours(normAuto.workingMinutes), '00:00 Hours', 'Unapproved auto-out working hours must be 00:00');
 
   // Scenario B: Edge case - Employee manually marks out at 17h59m (28-Aug-2026 00:59)
   const manualMarkIn = new Date('2026-08-27T07:00:00+05:30');
