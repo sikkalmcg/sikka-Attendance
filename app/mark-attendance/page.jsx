@@ -25,6 +25,7 @@ import {
   formatWorkingHours,
   formatHoursHHMM,
 } from '@/lib/timezone';
+import { getStatusAndWorkingHour } from '@/lib/attendanceStatus';
 
 export default function MarkAttendancePage() {
   const [activeShift, setActiveShift] = useState(null);
@@ -673,9 +674,9 @@ export default function MarkAttendancePage() {
                   </tr>
                 ) : (
                   history.map((record) => {
-                    const isAbsent = record.status === 'Absent';
-                    const isActive = record.status === 'Active' || record.markOutDateTime === 'Pending';
-                    const isUnapproved = record.status === 'Unapproved';
+                    const attendanceResult = getStatusAndWorkingHour(record);
+                    const isAbsent = attendanceResult.status === 'Absent';
+                    const isActive = attendanceResult.status === 'Active';
                     const markInDisplay = record.markInDateTime || record.markInTime || '-';
                     const markOutDisplay = record.markOutDateTime || record.markOutTime || '-';
                     const employeeDetailsDisplay =
@@ -745,23 +746,19 @@ export default function MarkAttendancePage() {
                           )}
                         </td>
                         <td className="py-3 px-3 font-mono font-medium text-slate-800 whitespace-nowrap">
-                          {isUnapproved
-                            ? '00:00 Hours'
-                            : (record.workingHours || record.workingHour || '-')}
+                          {attendanceResult.workingHour}
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
                           <span
                             className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                               isAbsent
                                 ? 'bg-rose-100 text-rose-800 border border-rose-200'
-                                : isUnapproved
-                                ? 'bg-amber-100 text-amber-800 border border-amber-200'
                                 : isActive
                                 ? 'bg-amber-100 text-amber-800 border border-amber-200'
                                 : 'bg-emerald-100 text-emerald-800'
                             }`}
                           >
-                            {isAbsent ? 'Absent' : isUnapproved ? 'Unapproved' : isActive ? 'Active' : 'Present'}
+                            {attendanceResult.status}
                           </span>
                         </td>
                       </tr>

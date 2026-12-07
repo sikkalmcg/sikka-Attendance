@@ -223,6 +223,7 @@ const AttendanceSchema = new mongoose.Schema(
     auditHistory: [
       {
         editedBy: String,
+        editedByUserId: String,
         editedAt: Date,
         previousMarkIn: Date,
         previousMarkOut: Date,

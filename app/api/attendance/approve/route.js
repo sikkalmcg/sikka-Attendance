@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
 import mongoose from 'mongoose';
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 import connectToDatabase from '@/lib/mongodb';
 import Attendance from '@/models/Attendance';
 import Employee from '@/models/Employee';
+import { getAuthoritativeUser } from '@/lib/auth';
 import {
   authorizeSystemUser,
   getScopedPlantContext,
@@ -15,7 +17,12 @@ import {
   getTodayDateString,
   isFutureKolkataDate,
   isFutureKolkataDateTime,
+  calculateWorkingMinutes,
+  getRecordMarkInDateTime,
+  getRecordMarkOutDateTime,
 } from '@/lib/timezone';
+
+const IST_TIME_ZONE = 'Asia/Kolkata';
 
 export async function POST(request) {
   const auth = await authorizeSystemUser(request, 'approval');
@@ -26,9 +33,32 @@ export async function POST(request) {
   try {
     const body = await request.json();
     const ids = Array.isArray(body.ids) ? body.ids : body.id ? [body.id] : [];
+    const hasMarkInEdit = Object.prototype.hasOwnProperty.call(body, 'markInAt');
+    const hasMarkOutEdit = Object.prototype.hasOwnProperty.call(body, 'markOutAt');
+    const hasTimeEdit = hasMarkInEdit || hasMarkOutEdit;
 
     if (ids.length === 0) {
       return NextResponse.json({ error: 'No attendance records selected for approval.' }, { status: 400 });
+    }
+    if (hasTimeEdit && (ids.length !== 1 || String(ids[0]).startsWith('absent_'))) {
+      return NextResponse.json(
+        { error: 'Time edits can only be submitted for one existing attendance record.' },
+        { status: 400 }
+      );
+    }
+
+    const parseEditedTime = (value) => {
+      if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) {
+        return null;
+      }
+      const parsed = fromZonedTime(value, IST_TIME_ZONE);
+      if (Number.isNaN(parsed.getTime())) return null;
+      return formatInTimeZone(parsed, IST_TIME_ZONE, "yyyy-MM-dd'T'HH:mm") === value ? parsed : null;
+    };
+    const requestedMarkIn = hasMarkInEdit ? parseEditedTime(body.markInAt) : null;
+    const requestedMarkOut = hasMarkOutEdit ? parseEditedTime(body.markOutAt) : null;
+    if ((hasMarkInEdit && !requestedMarkIn) || (hasMarkOutEdit && !requestedMarkOut)) {
+      return NextResponse.json({ error: 'Invalid Mark In or Mark Out date/time format.' }, { status: 400 });
     }
 
     await connectToDatabase();
@@ -136,6 +166,74 @@ export async function POST(request) {
             { status: 403 }
           );
         }
+      }
+    }
+
+    if (hasTimeEdit) {
+      const record = records[0];
+      if (!record) {
+        return NextResponse.json({ error: 'Selected attendance record(s) not found.' }, { status: 404 });
+      }
+
+      const previousMarkIn = getRecordMarkInDateTime(record);
+      const previousMarkOut = getRecordMarkOutDateTime(record);
+      if (String(record.status || '').toUpperCase() === 'ACTIVE' || !previousMarkOut) {
+        return NextResponse.json(
+          { error: 'The employee must first complete Mark OUT.' },
+          { status: 400 }
+        );
+      }
+      const markIn = requestedMarkIn || previousMarkIn;
+      const markOut = requestedMarkOut || previousMarkOut;
+      if (!markIn || !markOut) {
+        return NextResponse.json(
+          { error: 'Mark In and Mark Out are both required.' },
+          { status: 400 }
+        );
+      }
+      if (markOut <= markIn) {
+        return NextResponse.json({ error: 'Mark Out must be strictly later than Mark In.' }, { status: 400 });
+      }
+      if (markIn.getTime() > Date.now() || markOut.getTime() > Date.now()) {
+        return NextResponse.json(
+          { error: 'Future date or time is not allowed. Please select the current or past date and time.' },
+          { status: 400 }
+        );
+      }
+
+      const markInChanged = !previousMarkIn || markIn.getTime() !== previousMarkIn.getTime();
+      const markOutChanged = !previousMarkOut || markOut.getTime() !== previousMarkOut.getTime();
+      if (markInChanged || markOutChanged) {
+        const { userFullName, authUserId } = await getAuthoritativeUser(session);
+        const editedAt = new Date();
+        const auditEntry = {
+          editedBy: userFullName,
+          editedByUserId: authUserId ? String(authUserId) : '',
+          editedAt,
+          previousMarkIn,
+          previousMarkOut,
+          newMarkIn: markIn,
+          newMarkOut: markOut,
+          remarks: 'Attendance times adjusted during approval.',
+        };
+
+        record.markInAt = markIn;
+        record.markOutAt = markOut;
+        record.attendanceDate = formatInTimeZone(markIn, IST_TIME_ZONE, 'yyyy-MM-dd');
+        record.workingMinutes = calculateWorkingMinutes(markIn, markOut);
+        record.status = 'COMPLETED';
+        record.editedBy = userFullName;
+        record.editedAt = editedAt;
+        record.auditHistory = [...(Array.isArray(record.auditHistory) ? record.auditHistory : []), auditEntry];
+
+        if (markInChanged) record.markInManualBy = userFullName;
+        if (markOutChanged) {
+          record.markOutManualBy = userFullName;
+          record.markOutType = 'MANUAL';
+          record.markOutByUserId = authUserId ? String(authUserId) : null;
+          record.markOutByUserName = userFullName;
+        }
+        if (!record.manualAttendanceBy) record.manualAttendanceBy = userFullName;
       }
     }
 

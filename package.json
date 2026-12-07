@@ -10,6 +10,7 @@
     "seed": "node --env-file=.env.local scripts/seed.js",
     "test": "node --env-file=.env.local scripts/test-system.js",
     "test:employee-ids": "node --test scripts/employee-ids.test.js",
+    "test:attendance-status": "node --test scripts/attendance-status.test.js",
     "migrate:employee-ids": "node --env-file=.env.local scripts/migrate-employee-ids.js"
   },
   "dependencies": {

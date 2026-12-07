@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import AppLayout from '@/components/layout/AppLayout';
+import Toast from '@/components/common/Toast';
 import {
   Users,
   UserCheck,
@@ -19,11 +20,139 @@ import {
   Compass,
   ArrowUp,
   ArrowDown,
+  LoaderCircle,
+  Search,
 } from 'lucide-react';
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 import { formatKolkataDateTime, formatWorkingHours } from '@/lib/timezone';
+import { getStatusAndWorkingHour } from '@/lib/attendanceStatus';
+
+function formatPendingDateTime(value) {
+  if (!value) return '--';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '--';
+  return formatInTimeZone(date, 'Asia/Kolkata', 'dd-MM-yyyy hh:mm a');
+}
+
+function formatIstDateTimeInput(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return formatInTimeZone(date, 'Asia/Kolkata', "yyyy-MM-dd'T'HH:mm");
+}
+
+function getApprovalTimeError(markInValue, markOutValue) {
+  if (!markInValue || !markOutValue) return 'Mark In and Mark Out are both required.';
+  const markIn = fromZonedTime(markInValue, 'Asia/Kolkata');
+  const markOut = fromZonedTime(markOutValue, 'Asia/Kolkata');
+  if (Number.isNaN(markIn.getTime()) || Number.isNaN(markOut.getTime())) {
+    return 'Enter valid Mark In and Mark Out date and times.';
+  }
+  if (
+    formatInTimeZone(markIn, 'Asia/Kolkata', "yyyy-MM-dd'T'HH:mm") !== markInValue ||
+    formatInTimeZone(markOut, 'Asia/Kolkata', "yyyy-MM-dd'T'HH:mm") !== markOutValue
+  ) {
+    return 'Enter valid Mark In and Mark Out date and times.';
+  }
+  if (markOut <= markIn) return 'Mark Out must be later than Mark In.';
+  if (markIn.getTime() > Date.now() || markOut.getTime() > Date.now()) {
+    return 'Future date or time is not allowed.';
+  }
+  return '';
+}
 
 // ─── Detail Popup Modal ───────────────────────────────────────────────────────
-function DetailModal({ open, onClose, title, color, loading, data }) {
+function DetailModal({ open, onClose, title, color, loading, data, approvingId, onConfirmApprove }) {
+  const [searchText, setSearchText] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [approvalRecord, setApprovalRecord] = useState(null);
+  const [approvalMarkIn, setApprovalMarkIn] = useState('');
+  const [approvalMarkOut, setApprovalMarkOut] = useState('');
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchText.trim().toLowerCase()), 300);
+    return () => clearTimeout(timer);
+  }, [searchText]);
+
+  useEffect(() => {
+    if (data?.type !== 'pendingApprovals') {
+      setSearchText('');
+      setDebouncedSearch('');
+    }
+  }, [data?.type]);
+
+  const filteredPendingList = useMemo(() => {
+    if (data?.type !== 'pendingApprovals' || !Array.isArray(data.list)) return [];
+    if (!debouncedSearch) return data.list;
+
+    return data.list.filter((record) => {
+      const attendance = getStatusAndWorkingHour({
+        markInAt: record.markInAt,
+        markOutAt: record.markOutAt,
+        markOutType: record.markOutType,
+        status: record.status,
+      });
+      const isActive = record.status === 'ACTIVE' || attendance.status === 'Active';
+      const searchableValues = [
+        record.employeeId,
+        record.name,
+        record.plantName,
+        record.attendanceDate,
+        record.status,
+        record.markInAt,
+        record.markOutAt,
+        formatPendingDateTime(record.markInAt),
+        isActive ? '--' : formatPendingDateTime(record.markOutAt),
+        isActive ? '--:--' : attendance.workingHour,
+      ];
+      return searchableValues.join(' ').toLowerCase().includes(debouncedSearch);
+    });
+  }, [data, debouncedSearch]);
+
+  const approvalTimeError = approvalRecord
+    ? getApprovalTimeError(approvalMarkIn, approvalMarkOut)
+    : '';
+  const approvalWorkingHour = approvalRecord
+    ? getStatusAndWorkingHour({
+        markInAt: approvalMarkIn,
+        markOutAt: approvalMarkOut,
+        markOutType: approvalRecord.markOutType,
+      }).workingHour
+    : '';
+  const isApprovalSaving = Boolean(approvalRecord && approvingId === String(approvalRecord.id));
+
+  useEffect(() => {
+    if (!approvalRecord || isApprovalSaving) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setApprovalRecord(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [approvalRecord, isApprovalSaving]);
+
+  const openApprovalConfirm = (record) => {
+    if (data?.canApprove !== true || record.status !== 'COMPLETED') return;
+    setApprovalRecord(record);
+    setApprovalMarkIn(formatIstDateTimeInput(record.markInAt));
+    setApprovalMarkOut(formatIstDateTimeInput(record.markOutAt));
+  };
+
+  const confirmApproval = async () => {
+    if (!approvalRecord || approvalTimeError || isApprovalSaving) return;
+    const edits = {};
+    if (approvalMarkIn !== formatIstDateTimeInput(approvalRecord.markInAt)) {
+      edits.markInAt = approvalMarkIn;
+    }
+    if (approvalMarkOut !== formatIstDateTimeInput(approvalRecord.markOutAt)) {
+      edits.markOutAt = approvalMarkOut;
+    }
+    const approved = await onConfirmApprove(approvalRecord, edits);
+    if (approved) setApprovalRecord(null);
+  };
+
   if (!open) return null;
 
   return (
@@ -42,7 +171,9 @@ function DetailModal({ open, onClose, title, color, loading, data }) {
             <h2 className={`text-sm sm:text-base font-bold text-${color}-700`}>{title}</h2>
             {!loading && data && (
               <p className="text-xs text-slate-500 mt-0.5">
-                {data.count} {data.count === 1 ? 'record' : 'records'}
+                  {data.type === 'pendingApprovals' && debouncedSearch
+                    ? `${filteredPendingList.length} of ${data.count} records`
+                    : `${data.count} ${data.count === 1 ? 'record' : 'records'}`}
               </p>
             )}
           </div>
@@ -56,13 +187,13 @@ function DetailModal({ open, onClose, title, color, loading, data }) {
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto">
+        <div className={`flex-1 min-h-0 ${data?.type === 'pendingApprovals' && !loading ? 'overflow-hidden flex flex-col' : 'overflow-y-auto'}`}>
           {loading ? (
             <div className="flex flex-col items-center justify-center py-16 text-slate-400">
               <RefreshCw className="w-6 h-6 animate-spin mb-3 text-blue-500" />
               <span className="text-sm">Loading...</span>
             </div>
-          ) : !data || data.list?.length === 0 ? (
+          ) : !data || (data.type !== 'pendingApprovals' && data.list?.length === 0) ? (
             <div className="flex flex-col items-center justify-center py-16 text-slate-400">
               <span className="text-sm">No records found.</span>
             </div>
@@ -177,41 +308,210 @@ function DetailModal({ open, onClose, title, color, loading, data }) {
               </table>
             </div>
           ) : data.type === 'pendingApprovals' ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left min-w-[500px]">
-                <thead className="bg-slate-50 text-xs font-bold uppercase text-slate-500 sticky top-0">
-                  <tr>
-                    <th className="px-5 py-3">Emp ID</th>
-                    <th className="px-5 py-3">Name</th>
-                    <th className="px-5 py-3">Plant</th>
-                    <th className="px-5 py-3">Date</th>
-                    <th className="px-5 py-3">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {data.list.map((r, i) => (
-                    <tr key={`pending-${i}`} className="hover:bg-amber-50/40 transition-colors">
-                      <td className="px-5 py-3 font-mono font-bold text-xs text-amber-600">{r.employeeId}</td>
-                      <td className="px-5 py-3 font-semibold text-slate-800">{r.name}</td>
-                      <td className="px-5 py-3 text-slate-600">{r.plantName}</td>
-                      <td className="px-5 py-3 font-mono text-xs text-slate-600">{r.attendanceDate}</td>
-                      <td className="px-5 py-3">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
-                          r.status === 'COMPLETED' ? 'bg-emerald-50 text-emerald-700' :
-                          r.status === 'ACTIVE' ? 'bg-blue-50 text-blue-700' :
-                          'bg-slate-100 text-slate-600'
-                        }`}>
-                          {r.status === 'UNAPPROVED' ? 'Unapproved' : r.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <div className="shrink-0 border-b border-slate-100 bg-white p-3 sm:p-4">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={searchText}
+                    onChange={(event) => setSearchText(event.target.value)}
+                    placeholder="Search by name, employee ID, plant, date, status..."
+                    aria-label="Search pending approvals"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-10 text-sm text-slate-700 outline-none transition focus:border-amber-400 focus:bg-white focus:ring-2 focus:ring-amber-100"
+                  />
+                  {searchText && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchText('')}
+                      aria-label="Clear pending approval search"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+              {filteredPendingList.length === 0 ? (
+                <div className="flex flex-1 items-center justify-center py-16 text-sm text-slate-400">
+                  No records found.
+                </div>
+              ) : (
+                <div className="min-h-0 flex-1 overflow-auto">
+                  <table className="w-full text-sm text-left min-w-[1200px]">
+                    <thead className="bg-slate-50 text-xs font-bold uppercase text-slate-500">
+                      <tr>
+                        <th className="sticky top-0 z-10 bg-slate-50 px-5 py-3 whitespace-nowrap">Emp ID</th>
+                        <th className="sticky top-0 z-10 bg-slate-50 px-5 py-3 whitespace-nowrap">Name</th>
+                        <th className="sticky top-0 z-10 bg-slate-50 px-5 py-3 whitespace-nowrap">Plant</th>
+                        <th className="sticky top-0 z-10 bg-slate-50 px-5 py-3 whitespace-nowrap">Date</th>
+                        <th className="sticky top-0 z-10 bg-slate-50 px-5 py-3 whitespace-nowrap">Status</th>
+                        <th className="sticky top-0 z-10 bg-slate-50 px-5 py-3 whitespace-nowrap">Mark In</th>
+                        <th className="sticky top-0 z-10 bg-slate-50 px-5 py-3 whitespace-nowrap">Mark Out</th>
+                        <th className="sticky top-0 z-10 bg-slate-50 px-5 py-3 whitespace-nowrap">Working Hour</th>
+                        <th className="sticky top-0 z-10 bg-slate-50 px-5 py-3 whitespace-nowrap">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredPendingList.map((r, i) => {
+                        const attendance = getStatusAndWorkingHour({
+                          markInAt: r.markInAt,
+                          markOutAt: r.markOutAt,
+                          markOutType: r.markOutType,
+                          status: r.status,
+                        });
+                        const isActive = r.status === 'ACTIVE' || attendance.status === 'Active';
+                        const canApprove = data.canApprove === true;
+                        const isApproving = approvingId === String(r.id);
+                        const isEligible = r.status === 'COMPLETED';
+
+                        return (
+                          <tr key={r.id || `pending-${i}`} className="hover:bg-amber-50/40 transition-colors">
+                            <td className="px-5 py-3 font-mono font-bold text-xs text-amber-600 whitespace-nowrap">{r.employeeId}</td>
+                            <td className="px-5 py-3 font-semibold text-slate-800 whitespace-nowrap">{r.name}</td>
+                            <td className="px-5 py-3 text-slate-600 whitespace-nowrap">{r.plantName}</td>
+                            <td className="px-5 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">{r.attendanceDate}</td>
+                            <td className="px-5 py-3 whitespace-nowrap">
+                              <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
+                                r.status === 'COMPLETED' ? 'bg-emerald-50 text-emerald-700' :
+                                r.status === 'ACTIVE' ? 'bg-blue-50 text-blue-700' :
+                                'bg-slate-100 text-slate-600'
+                              }`}>
+                                {r.status === 'UNAPPROVED' ? 'Unapproved' : r.status}
+                              </span>
+                            </td>
+                            <td className="px-5 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">
+                              {formatPendingDateTime(r.markInAt)}
+                            </td>
+                            <td className="px-5 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">
+                              {isActive ? '--' : formatPendingDateTime(r.markOutAt)}
+                            </td>
+                            <td className="px-5 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">
+                              {isActive ? '--:--' : attendance.workingHour}
+                            </td>
+                            <td className="px-5 py-3 whitespace-nowrap">
+                              {canApprove && (
+                                <button
+                                  type="button"
+                                  onClick={() => openApprovalConfirm(r)}
+                                  disabled={!isEligible || isActive || isApproving || Boolean(approvingId)}
+                                  title={isActive ? 'Mark Out pending' : isEligible ? 'Approve attendance' : 'This record cannot be approved'}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
+                                >
+                                  {isApproving && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
+                                  {isApproving ? 'Approving...' : 'Approve'}
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
           ) : null}
         </div>
       </div>
+
+      {approvalRecord && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-5">
+          <div className="absolute inset-0 bg-slate-900/55 backdrop-blur-sm" />
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="approval-confirm-title"
+            className="relative z-10 flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl sm:rounded-3xl border border-slate-100 bg-white shadow-2xl"
+          >
+            <header className="flex shrink-0 items-center justify-between border-b border-amber-100 bg-amber-50 px-4 py-3 sm:px-6 sm:py-4">
+              <div>
+                <h3 id="approval-confirm-title" className="text-base font-bold text-amber-800">Confirm Attendance Approval</h3>
+                <p className="mt-0.5 text-xs text-slate-500">Review details and confirm the approval.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setApprovalRecord(null)}
+                disabled={isApprovalSaving}
+                aria-label="Close approval confirmation"
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {[
+                  ['Employee Name', approvalRecord.name],
+                  ['Employee ID', approvalRecord.employeeId],
+                  ['Designation', approvalRecord.designation],
+                  ['Mark In Plant', approvalRecord.markInPlant],
+                  ['Mark Out Plant', approvalRecord.markOutPlant],
+                ].map(([label, value]) => (
+                  <div key={label} className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5">
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{label}</div>
+                    <div className="mt-1 text-sm font-semibold text-slate-800">{value || '--'}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <label className="block text-xs font-semibold text-slate-600">
+                  Mark In Date &amp; Time
+                  <input
+                    type="datetime-local"
+                    value={approvalMarkIn}
+                    onChange={(event) => setApprovalMarkIn(event.target.value)}
+                    disabled={isApprovalSaving}
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal text-slate-800 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-100 disabled:bg-slate-100"
+                  />
+                </label>
+                <label className="block text-xs font-semibold text-slate-600">
+                  Mark Out Date &amp; Time
+                  <input
+                    type="datetime-local"
+                    value={approvalMarkOut}
+                    onChange={(event) => setApprovalMarkOut(event.target.value)}
+                    disabled={isApprovalSaving}
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal text-slate-800 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-100 disabled:bg-slate-100"
+                  />
+                </label>
+                <div className="sm:col-span-2">
+                  <div className="text-xs font-semibold text-slate-600">Working Hour</div>
+                  <div className="mt-1.5 rounded-xl border border-slate-200 bg-slate-100 px-3 py-2.5 font-mono text-sm font-semibold text-slate-700">
+                    {approvalWorkingHour}
+                  </div>
+                </div>
+              </div>
+
+              {approvalTimeError && (
+                <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                  {approvalTimeError}
+                </p>
+              )}
+            </div>
+            <footer className="flex shrink-0 flex-col-reverse gap-2 border-t border-slate-100 bg-white p-4 sm:flex-row sm:justify-end sm:px-6">
+              <button
+                type="button"
+                onClick={() => setApprovalRecord(null)}
+                disabled={isApprovalSaving}
+                className="rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                CANCEL
+              </button>
+              <button
+                type="button"
+                onClick={confirmApproval}
+                disabled={Boolean(approvalTimeError) || isApprovalSaving}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
+              >
+                {isApprovalSaving && <LoaderCircle className="h-4 w-4 animate-spin" />}
+                {isApprovalSaving ? 'Saving...' : 'CONFIRM'}
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
@@ -319,6 +619,9 @@ export default function DashboardPage() {
   const [detailColor, setDetailColor] = useState('blue');
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailData, setDetailData] = useState(null);
+  const [approvingId, setApprovingId] = useState('');
+  const approvingIdRef = useRef('');
+  const [toast, setToast] = useState(null);
 
   const safeParseJson = async (res) => {
     if (!res) return null;
@@ -397,8 +700,54 @@ export default function DashboardPage() {
     }
   }, []);
 
+  const approvePendingRecord = async (record, edits = {}) => {
+    const recordId = String(record.id || '');
+    if (!recordId || approvingIdRef.current || record.status !== 'COMPLETED' || detailData?.canApprove !== true) return false;
+
+    approvingIdRef.current = recordId;
+    setApprovingId(recordId);
+    try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('attendance_token') : null;
+      const response = await fetch('/api/attendance/approve', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ ids: [recordId], ...edits }),
+      });
+      const result = await safeParseJson(response);
+      if (!response.ok || !result?.success) {
+        setToast({ type: 'error', message: result?.error || 'Failed to approve attendance.' });
+        return false;
+      }
+
+      setDetailData((current) => {
+        if (!current || current.type !== 'pendingApprovals') return current;
+        const list = current.list.filter((item) => String(item.id) !== recordId);
+        return { ...current, list, count: list.length };
+      });
+      setStats((current) => current
+        ? { ...current, pendingApprovals: Math.max(0, (current.pendingApprovals || 0) - 1) }
+        : current);
+      setToast({ type: 'success', message: result.message || 'Attendance approved successfully.' });
+      fetchStats();
+      return true;
+    } catch (error) {
+      console.error('Dashboard approval failed:', error);
+      setToast({ type: 'error', message: 'Failed to approve attendance. Please try again.' });
+      return false;
+    } finally {
+      approvingIdRef.current = '';
+      setApprovingId('');
+    }
+  };
+
   return (
     <AppLayout requiredPermission="dashboard">
+      <div className="relative z-[70]">
+        <Toast toast={toast} onClose={() => setToast(null)} />
+      </div>
       <div className="space-y-6">
         {/* Page Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -682,6 +1031,8 @@ export default function DashboardPage() {
         color={detailColor}
         loading={detailLoading}
         data={detailData}
+        approvingId={approvingId}
+        onConfirmApprove={approvePendingRecord}
       />
     </AppLayout>
   );

@@ -3,7 +3,7 @@ import connectToDatabase from '@/lib/mongodb';
 import Employee from '@/models/Employee';
 import Attendance from '@/models/Attendance';
 import Plant from '@/models/Plant';
-import { authorizeSystemUser, getScopedPlantContext } from '@/lib/rbac';
+import { authorizeSystemUser, getScopedPlantContext, hasPermission } from '@/lib/rbac';
 import { normalizeAttendance } from '@/lib/normalize';
 
 export const dynamic = 'force-dynamic';
@@ -186,17 +186,31 @@ export async function GET(request) {
       const list = records.map((r) => {
         const n = normalizeAttendance(r);
         return {
+          id: String(r._id || r.id || ''),
           employeeId: n.employeeId || '—',
           name: n.employeeName || '—',
           designation: n.designation || '—',
           plantName: n.plantName || n.markInPlantName || '—',
           markInAt: n.markInAt || null,
           markOutAt: n.markOutAt || null,
+          markInPlant: n.markInPlantName && n.markInPlantName !== '-'
+            ? n.markInPlantName
+            : (r.inPlant || r.markInPlant || '—'),
+          markOutPlant: n.markOutPlantName && n.markOutPlantName !== '-'
+            ? n.markOutPlantName
+            : (r.outPlant || r.markOutPlant || '—'),
+          markOutType: r.markOutType || r.outType || null,
           status: n.status || '—',
           attendanceDate: n.attendanceDate || '—',
         };
       });
-      return NextResponse.json({ success: true, type, count: list.length, list });
+      return NextResponse.json({
+        success: true,
+        type,
+        count: list.length,
+        list,
+        canApprove: hasPermission(auth.session, 'approval'),
+      });
     }
 
     return NextResponse.json({ error: 'Invalid type parameter' }, { status: 400 });
