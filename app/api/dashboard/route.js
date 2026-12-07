@@ -104,7 +104,19 @@ export async function GET(request) {
 
     // 6. Pending Approvals in user's scope
     const approvalBase = {
-      $or: [{ approvalStatus: 'PENDING' }, { approved: false }],
+      $and: [
+        { $or: [{ approvalStatus: 'PENDING' }, { approved: false }] },
+        {
+          $nor: [
+            { autoMarkOut: true },
+            { autoCheckout: true },
+            { markOutType: { $in: ['Auto-Out', 'Auto Mark-Out', 'AUTO_OUT', 'AUTO'] } },
+            { outType: { $in: ['Auto-Out', 'Auto Mark-Out', 'AUTO_OUT', 'AUTO'] } },
+            { markOutPlantName: 'Auto-Out' },
+            { status: { $in: ['AUTO_COMPLETED', 'AUTO OUT'] } },
+          ],
+        },
+      ],
     };
     const pendingApprovalsCount = await Attendance.countDocuments(
       attendancePlantCondition ? { $and: [approvalBase, attendancePlantCondition] } : approvalBase

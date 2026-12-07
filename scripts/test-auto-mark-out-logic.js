@@ -20,7 +20,7 @@ async function runTests() {
   // Saved Mark Out Date Time = Mark In Date Time + 8 hours = 27-Aug-2026 15:00
   // Auto-Out Trigger Time = 28-Aug-2026 01:00
   // Mark Out Type = Auto-Out
-  // Working Hours stay at 00:00 until an authorized approval.
+  // Working Hours are recorded as 08:00.
   // -------------------------------------------------------------
   console.log('--- TEST 1: User Example Verification ---');
   const markInTime = new Date('2026-08-27T07:00:00+05:30');
@@ -55,9 +55,9 @@ async function runTests() {
   assert.strictEqual(new Date(norm1.markOutAt).getTime(), expectedMarkOutTime.getTime(), 'Mark Out Date Time must be 27-Aug-2026 15:00');
   assert.strictEqual(refreshed1.markOutType, 'Auto-Out', 'Mark Out Type must be Auto-Out');
   assert.strictEqual(norm1.markOutPlantName, 'Auto-Out', 'Mark Out Plant must be Auto-Out');
-  assert.strictEqual(norm1.workingMinutes, 0, 'Unapproved auto-out working minutes must be zero');
-  assert.strictEqual(formatWorkingHours(norm1.workingMinutes), '00:00 Hours', 'Unapproved auto-out working hours must be 00:00');
-  assert.strictEqual(refreshed1.status, 'AUTO_COMPLETED', 'Status must be AUTO_COMPLETED');
+  assert.strictEqual(norm1.workingMinutes, 480, 'Auto-out working minutes must be 480');
+  assert.strictEqual(formatWorkingHours(norm1.workingMinutes), '08:00 Hours', 'Auto-out working hours must be 08:00');
+  assert.strictEqual(refreshed1.status, 'Present', 'Status must be Present');
   console.log('✅ PASS: Test 1 User Example successfully verified!\n');
 
   // -------------------------------------------------------------

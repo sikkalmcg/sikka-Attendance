@@ -94,7 +94,7 @@ export async function POST(request) {
     );
     if (autoOutRecord) {
       return NextResponse.json(
-        { error: 'Auto-Out records must be approved from the Auto Out Approval tab.' },
+        { error: 'Auto-Out records are no longer eligible for approval.' },
         { status: 400 }
       );
     }

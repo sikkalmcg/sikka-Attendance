@@ -127,6 +127,8 @@ export async function GET(request) {
           raw.markOutPlantName === 'Auto-Out' ||
           String(raw.status || '').toUpperCase() === 'AUTO_COMPLETED'
         );
+        const isUnapprovedAutoOut =
+          isAutoOut && String(raw.status || '').toUpperCase() !== 'PRESENT';
 
         const empId = session.employeeId || existing.employeeId || raw.employeeId || raw.empId || 'EMP';
         const empName = session.fullName || existing.employeeName || raw.employeeName || raw.name || employeeName;
@@ -172,7 +174,7 @@ export async function GET(request) {
         if (!isAbsent) {
           if (existing.status === 'ACTIVE' || !existing.markOutAt) {
             workingHour = '-';
-          } else if (isAutoOut) {
+          } else if (isUnapprovedAutoOut) {
             workingHour = '00:00 Hours';
           } else if (existing.markInAt && existing.markOutAt) {
             const inMs = new Date(existing.markInAt).getTime();
@@ -194,7 +196,7 @@ export async function GET(request) {
 
         const status = isAbsent
           ? 'Absent'
-          : isAutoOut
+          : isUnapprovedAutoOut
           ? 'Unapproved'
           : (existing.status === 'ACTIVE' && !existing.markOutAt ? 'Active' : 'Present');
 

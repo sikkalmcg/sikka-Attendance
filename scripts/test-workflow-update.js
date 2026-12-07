@@ -201,7 +201,7 @@ async function runTests() {
   await db.collection('attendance').deleteOne({ _id: tempCompleteId });
 
   if (resRule4.status === 400 && updatedCompleteDoc.approvalStatus === 'PENDING' && updatedCompleteDoc.approved === false) {
-    console.log('✅ Auto-Out cannot be approved outside the Auto Out Approval workflow!\n');
+    console.log('✅ Auto-Out cannot be approved through the regular approval API!\n');
   } else {
     console.error('❌ Auto-Out bypass prevention failed:', resRule4.status, updatedCompleteDoc);
   }

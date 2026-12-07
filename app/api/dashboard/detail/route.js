@@ -159,7 +159,21 @@ export async function GET(request) {
     }
 
     if (type === 'pendingApprovals') {
-      const approvalBase = { $or: [{ approvalStatus: 'PENDING' }, { approved: false }] };
+      const approvalBase = {
+        $and: [
+          { $or: [{ approvalStatus: 'PENDING' }, { approved: false }] },
+          {
+            $nor: [
+              { autoMarkOut: true },
+              { autoCheckout: true },
+              { markOutType: { $in: ['Auto-Out', 'Auto Mark-Out', 'AUTO_OUT', 'AUTO'] } },
+              { outType: { $in: ['Auto-Out', 'Auto Mark-Out', 'AUTO_OUT', 'AUTO'] } },
+              { markOutPlantName: 'Auto-Out' },
+              { status: { $in: ['AUTO_COMPLETED', 'AUTO OUT'] } },
+            ],
+          },
+        ],
+      };
       const query = attendancePlantCondition
         ? { $and: [approvalBase, attendancePlantCondition] }
         : approvalBase;
